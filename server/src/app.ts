@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 
 import { env } from './config/env.js';
+import { prisma } from './config/database.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 // Route imports
@@ -17,6 +18,9 @@ import { addressRoutes } from './modules/addresses/addresses.routes.js';
 import { cartRoutes } from './modules/cart/cart.routes.js';
 import { walletRoutes } from './modules/wallet/wallet.routes.js';
 import { paymentRoutes } from './modules/payments/payments.routes.js';
+
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+let lastDbPing = 0;
 
 export async function buildApp() {
   const app = Fastify({
@@ -54,11 +58,23 @@ export async function buildApp() {
   app.setErrorHandler(errorHandler);
 
   // ─── Health Check ──────────────────────────────────
-  app.get('/api/v1/health', async () => ({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  }));
+  app.get('/api/v1/health', async () => {
+    const now = Date.now();
+    let dbPinged = false;
+
+    if (now - lastDbPing >= THREE_DAYS_MS) {
+      await prisma.$queryRaw`SELECT 1`;
+      lastDbPing = now;
+      dbPinged = true;
+    }
+
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      db_pinged: dbPinged,
+    };
+  });
 
   // ─── API Routes ────────────────────────────────────
   await app.register(
