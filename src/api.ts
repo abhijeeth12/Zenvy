@@ -1,4 +1,10 @@
 const BASE_URL = (import.meta.env.VITE_API_URL || '') + '/api/v1';
+const CLIENT_VERSION = '1.0.0';
+const REQUEST_TIMEOUT_MS = 15000;
+
+function withRequestSignal(signal?: AbortSignal | null): AbortSignal {
+  return signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+}
 
 class ApiError extends Error {
   constructor(public status: number, public data: any) {
@@ -23,8 +29,9 @@ async function attemptTokenRefresh(): Promise<string> {
 
   const response = await fetch(`${BASE_URL}/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Client-Version': CLIENT_VERSION },
     body: JSON.stringify({ refreshToken }),
+    signal: withRequestSignal(),
   });
 
   if (!response.ok) throw new Error('Refresh failed');
@@ -44,13 +51,15 @@ export const apiClient = {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'X-Client-Version': CLIENT_VERSION,
       ...(options.headers as Record<string, string>),
     };
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    let response = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+    const signal = withRequestSignal(options.signal);
+    let response = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers, signal });
 
     // Auto-refresh on 401 (except for auth endpoints themselves)
     if (
@@ -82,7 +91,11 @@ export const apiClient = {
 
         // Retry original request with new token
         headers['Authorization'] = `Bearer ${newToken}`;
-        response = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+        response = await fetch(`${BASE_URL}${endpoint}`, {
+          ...options,
+          headers,
+          signal: withRequestSignal(options.signal),
+        });
       } catch {
         // Refresh failed — clear auth and notify
         localStorage.removeItem('zenvy_token');

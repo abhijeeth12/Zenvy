@@ -1,7 +1,7 @@
 import { Server } from 'socket.io';
 import { Server as HttpServer } from 'http';
-import jwt from 'jsonwebtoken';
 import { env } from './env.js';
+import { verifyAccessToken } from '../utils/token.js';
 
 let io: Server | null = null;
 
@@ -23,7 +23,7 @@ export function initSocketIO(httpServer: HttpServer): Server {
     }
 
     try {
-      const decoded = jwt.verify(token, env.JWT_SECRET) as { userId: string };
+      const decoded = verifyAccessToken(token);
       (socket as any).userId = decoded.userId;
       next();
     } catch {

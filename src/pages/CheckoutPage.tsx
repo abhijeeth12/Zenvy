@@ -97,8 +97,14 @@ export default function CheckoutPage() {
           return;
         }
 
+        const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+        if (!razorpayKey) {
+          setError('Payment provider key is not configured.');
+          return;
+        }
+
         const options = {
-          key: import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_test_123',
+          key: razorpayKey,
           amount: Math.round(total * 100).toString(),
           currency: 'INR',
           name: 'Zenvy',

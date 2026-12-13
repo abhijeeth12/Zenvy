@@ -12,12 +12,21 @@ export default function CartDrawer() {
   return (
     <>
       {/* Backdrop overlay */}
-      <div 
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Close cart drawer"
         onClick={toggleDrawer}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+            e.preventDefault();
+            toggleDrawer();
+          }
+        }}
         style={{
           position: 'fixed', inset: 0, backgroundColor: 'rgba(20, 16, 14, 0.4)',
           zIndex: 999, transition: 'opacity 0.3s'
-        }} 
+        }}
       />
       
       {/* Drawer */}

@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../../config/database.js';
 import { sendSuccess } from '../../utils/response.js';
+import { fromMinorUnits, toMinorUnits } from '../../utils/money.js';
 
 export async function statsRoutes(app: FastifyInstance) {
   // Public — no auth required
@@ -14,10 +15,12 @@ export async function statsRoutes(app: FastifyInstance) {
       prisma.batch.count({ where: { status: 'OPEN' } }),
     ]);
 
-    // Estimate total savings: solo fee would have been ~15 per order
-    const estimatedSoloFees = totalOrders * 15;
-    const actualFees = totalSavings._sum.deliveryFeeShare || 0;
-    const platformSavings = Math.round(estimatedSoloFees - actualFees);
+    // Estimate total savings: solo fee would have been ~15 per order (in minor units)
+    const estimatedSoloFeesMinor = totalOrders * 1500;
+    const actualFeesMinor = totalSavings._sum.deliveryFeeShare
+      ? toMinorUnits(totalSavings._sum.deliveryFeeShare)
+      : 0;
+    const platformSavings = Math.round(fromMinorUnits(estimatedSoloFeesMinor - actualFeesMinor));
 
     const stats = {
       totalSavings: platformSavings,

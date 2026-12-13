@@ -1,98 +1,43 @@
-# 🍽️ Zenvy – Batch-Based Food Ordering System
+# Zenvy
 
-## 🚀 Overview
-Zenvy is a backend-driven food ordering platform that enables users to place **group-based orders within batches**.  
-Instead of placing individual orders, users join a batch (e.g., hostel, office group) and order collectively within a defined time window.
+Zenvy is a collaborative group food-ordering platform where users create or join restaurant batches to split delivery fees and unlock batch pricing.
 
-This approach improves coordination, reduces delivery overhead, and mimics real-world group ordering scenarios.
+## Architecture
 
----
+- **Frontend**: React 18, TypeScript, Vite, React Router (`src/`)
+- **Backend**: Fastify, TypeScript, Prisma ORM, PostgreSQL, Socket.IO, Razorpay (`server/`)
 
-## ✨ Features
+## Prerequisites
 
-- 👥 **Batch System**
-  - Users can create and join batches
-  - Supports multiple users per batch
+- Node.js 20+
+- PostgreSQL 15+
 
-- 🕒 **Time-Window Based Ordering**
-  - Orders are only accepted within an active batch duration
-  - Prevents late or inconsistent orders
+## Setup
 
-- 🧾 **Order Aggregation**
-  - Combines multiple user orders into a single batch order
-  - Efficient processing and tracking
+1. **Install dependencies**:
+   ```bash
+   npm ci
+   cd server && npm ci
+   ```
 
-- 🔐 **Authentication**
-  - JWT-based user authentication
-  - Stateless and scalable session handling
+2. **Configure environment variables**:
+   - Copy `.env.example` to `.env`
+   - Copy `server/.env.example` to `server/.env` and set `DATABASE_URL`, `JWT_SECRET` (32+ chars), and optional Razorpay / Google OAuth keys.
 
-- 🔗 **Relational Data Modeling**
-  - Many-to-many relationship between users and batches
-  - Clean and normalized schema design
+3. **Initialize database**:
+   ```bash
+   cd server
+   npx prisma generate
+   npx prisma migrate deploy
+   ```
 
-- ⚡ **Concurrent Order Handling**
-  - Ensures data consistency during multiple simultaneous orders
+## Running Locally
 
----
+- **Backend**: `cd server && npm run dev` (listens on `http://localhost:3001`)
+- **Frontend**: `npm run dev` (listens on `http://localhost:5173`)
 
-## 🛠️ Tech Stack
+## Testing & Verification
 
-- **Backend:** Node.js, Express.js  
-- **Database:** PostgreSQL  
-- **Authentication:** JWT  
-- **API Style:** REST  
-
----
-
-## 🧠 System Design Highlights
-
-- Designed a **batch-based architecture** to optimize group ordering
-- Implemented **time-bound logic** to simulate real-world ordering constraints
-- Structured database to handle:
-  - Users ↔ Batches (many-to-many)
-  - Batches ↔ Orders (one-to-many)
-- Focused on **scalability and consistency** for concurrent users
-
----
-
-## 📦 API Modules
-
-- **Auth**
-  - Register / Login
-- **Users**
-  - Profile management
-- **Batches**
-  - Create batch
-  - Join batch
-  - View joined batches
-- **Orders**
-  - Place order within batch
-  - Fetch batch orders
-
----
-
-## ⚠️ Current Limitations
-
-- Basic authentication (can be improved with OAuth / refresh tokens)
-- No payment integration yet
-- Limited frontend (primarily backend-focused project)
-- Some edge cases in batch-user mapping are under improvement
-
----
-
-## 🔮 Future Improvements
-
-- 💳 Payment integration (Stripe/Razorpay)
-- 📡 Real-time updates using WebSockets
-- 📦 Order status tracking
-- 🧠 Smart batch recommendations
-- 🔐 Advanced authentication & role-based access
-
----
-
-## 🧑‍💻 Getting Started
-
-### 1. Clone the repository
-```bash
-git clone <your-repo-url>
-cd zenvy
+- **Backend tests**: `cd server && npm test`
+- **Backend typecheck/build**: `cd server && npm run build`
+- **Frontend lint & build**: `npm run lint && npm run build`

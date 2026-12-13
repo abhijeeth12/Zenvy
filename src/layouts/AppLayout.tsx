@@ -65,19 +65,24 @@ export default function AppLayout() {
       }}>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: '4rem' }}>
-          <div 
-            style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', fontWeight: 700, letterSpacing: '0.05em', cursor: 'pointer', color: '#2c2420' }}
+          <button
+            type="button"
+            style={{ background: 'transparent', border: 'none', padding: 0, fontFamily: 'Playfair Display, serif', fontSize: '1.5rem', fontWeight: 700, letterSpacing: '0.05em', cursor: 'pointer', color: '#2c2420' }}
             onClick={() => navigate('/dashboard')}
           >
             Zenvy.
-          </div>
+          </button>
           
           <div style={{ display: 'flex', gap: '2.5rem' }}>
             {navItems.map(item => (
-              <div 
+              <button
+                type="button"
                 key={item.path}
                 onClick={() => navigate(item.path)}
                 style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
                   fontSize: '0.85rem',
                   letterSpacing: '0.05em',
                   fontWeight: 600,
@@ -91,7 +96,7 @@ export default function AppLayout() {
                 {location.pathname === item.path && (
                   <div style={{ position: 'absolute', bottom: '-1.3rem', left: 0, right: 0, height: '3px', background: '#2c2420', borderRadius: '2px' }} />
                 )}
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -118,67 +123,79 @@ export default function AppLayout() {
           <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', marginLeft: '1rem', borderLeft: '1px solid rgba(44, 36, 32, 0.1)', paddingLeft: '2rem' }}>
             
             {/* Cart Toggle */}
-            <div style={{ position: 'relative', cursor: 'pointer' }} onClick={toggleDrawer}>
+            <button
+              type="button"
+              aria-label="Open cart drawer"
+              style={{ position: 'relative', cursor: 'pointer', background: 'transparent', border: 'none', padding: 0, display: 'flex', alignItems: 'center' }}
+              onClick={toggleDrawer}
+            >
               <ShoppingBag size={20} color="#6a5d55" />
               {cart && cart.items.length > 0 && (
                 <div style={{ position: 'absolute', top: '-6px', right: '-8px', background: '#c96442', color: '#fff', fontSize: '0.65rem', fontWeight: 700, width: '16px', height: '16px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {cart.items.reduce((acc, item) => acc + item.quantity, 0)}
                 </div>
               )}
-            </div>
+            </button>
 
             <Bell size={20} style={{ cursor: 'pointer', color: '#6a5d55' }} />
             
             <div style={{ position: 'relative' }} ref={dropdownRef}>
-              <div 
-                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', background: '#f9f8f6', borderRadius: '50%', color: '#c96442', fontWeight: 700 }}
+              <button
+                type="button"
+                aria-label="Open user menu"
+                aria-expanded={dropdownOpen}
+                style={{ cursor: 'pointer', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', background: '#f9f8f6', borderRadius: '50%', color: '#c96442', fontWeight: 700 }}
                 onClick={() => setDropdownOpen(!dropdownOpen)}
               >
                 <User size={18} />
-              </div>
+              </button>
 
               {dropdownOpen && (
                 <div style={{
                   position: 'absolute', top: '120%', right: 0, width: '220px', background: '#fff', borderRadius: '12px', boxShadow: '0 8px 30px rgba(0,0,0,0.12)', border: '1px solid rgba(44,36,32,0.08)', overflow: 'hidden', zIndex: 200
                 }}>
                   <div style={{ padding: '0.5rem 0' }}>
-                    <div 
+                    <button
+                      type="button"
                       onClick={() => { navigate('/profile'); setDropdownOpen(false); }}
-                      style={{ padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
+                      style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
                       onMouseEnter={e => e.currentTarget.style.background = '#f9f8f6'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     >
                       <User size={16} color="#c96442" /> Profile & Orders
-                    </div>
+                    </button>
                     
-                    <div 
+                    <button
+                      type="button"
                       onClick={() => { navigate('/batches'); setDropdownOpen(false); }}
-                      style={{ padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
+                      style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
                       onMouseEnter={e => e.currentTarget.style.background = '#f9f8f6'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     >
                       <List size={16} color="#6a5d55" /> My Batches
-                    </div>
+                    </button>
 
-                    <div 
+                    <button
+                      type="button"
                       onClick={() => { navigate('/wallet'); setDropdownOpen(false); }}
-                      style={{ padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
+                      style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#2c2420', fontWeight: 500, transition: 'background 0.2s' }}
                       onMouseEnter={e => e.currentTarget.style.background = '#f9f8f6'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     >
                       <Wallet size={16} color="#10b981" /> Wallet
-                    </div>
+                    </button>
 
                     <div style={{ height: '1px', background: 'rgba(44,36,32,0.06)', margin: '0.4rem 0' }} />
 
-                    <div 
+                    <button
+                      type="button"
                       onClick={handleLogout}
-                      style={{ padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#d32f2f', fontWeight: 600, transition: 'background 0.2s' }}
+                      style={{ width: '100%', background: 'transparent', border: 'none', textAlign: 'left', padding: '0.8rem 1.2rem', display: 'flex', alignItems: 'center', gap: '0.8rem', cursor: 'pointer', fontSize: '0.9rem', color: '#d32f2f', fontWeight: 600, transition: 'background 0.2s' }}
                       onMouseEnter={e => e.currentTarget.style.background = '#ffebee'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     >
                       <LogOut size={16} /> Sign Out
-                    </div>
+                    </button>
                   </div>
                 </div>
               )}

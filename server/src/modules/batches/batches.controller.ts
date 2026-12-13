@@ -17,7 +17,7 @@ export class BatchesController {
 
   async getById(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
     try {
-      const batch = await batchesService.getById(request.params.id);
+      const batch = await batchesService.getById(request.params.id, request.userId);
       return sendSuccess(reply, batch);
     } catch (err: any) {
       return sendError(reply, err.code, err.message, err.statusCode || 500);

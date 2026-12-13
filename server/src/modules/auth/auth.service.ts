@@ -70,13 +70,28 @@ export class AuthService {
 
   async google(credential: string) {
     const { OAuth2Client } = await import('google-auth-library');
-    const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-    
+    const { env } = await import('../../config/env.js');
+    const { CircuitBreaker, withRetry } = await import('../../utils/resilience.js');
+    const { logger } = await import('../../utils/logger.js');
+
+    if (!env.GOOGLE_CLIENT_ID) {
+      throw { statusCode: 503, code: 'GOOGLE_AUTH_UNCONFIGURED', message: 'Google authentication is not configured' };
+    }
+
+    const client = new OAuth2Client(env.GOOGLE_CLIENT_ID);
+    const googleBreaker = new CircuitBreaker({ name: 'google-oauth', failureThreshold: 5, resetTimeoutMs: 30_000, callTimeoutMs: 8_000 });
+
     try {
-      const ticket = await client.verifyIdToken({
-        idToken: credential,
-        audience: process.env.GOOGLE_CLIENT_ID,
-      });
+      const ticket = await googleBreaker.execute(() =>
+        withRetry(
+          () =>
+            client.verifyIdToken({
+              idToken: credential,
+              audience: env.GOOGLE_CLIENT_ID,
+            }),
+          { maxAttempts: 2, baseDelayMs: 150 }
+        )
+      );
       
       const payload = ticket.getPayload();
       if (!payload || !payload.email) {
@@ -111,8 +126,11 @@ export class AuthService {
       const tokens = await this.generateTokens(user.id, user.role);
       const { passwordHash, ...userWithoutPassword } = user;
       return { user: userWithoutPassword, ...tokens };
-    } catch (error) {
-      console.error('Google auth error:', error);
+    } catch (error: any) {
+      if (error?.statusCode) {
+        throw error;
+      }
+      logger.error({ err: error }, 'Google auth verification error');
       throw { statusCode: 400, code: 'GOOGLE_VERIFY_FAILED', message: 'Failed to verify Google token' };
     }
   }
@@ -176,28 +194,40 @@ export class AuthService {
       return { message: 'If that email exists, a reset link has been sent.' };
     }
 
-    // Generate random token
+    // Generate random token and store only its SHA-256 hash
     const crypto = await import('crypto');
+    const { recordAuditEvent } = await import('../../utils/audit.js');
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
     const resetExpires = new Date(Date.now() + 3600000); // 1 hour from now
 
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        resetPasswordToken: resetToken,
+        resetPasswordToken: resetTokenHash,
         resetPasswordExpires: resetExpires,
       },
     });
 
-    // In a real app, send email here. For now, log it and return it for Dev UX.
-    console.log(`[AUTH] Password reset requested for ${user.email}. Token: ${resetToken}`);
-    return { message: 'If that email exists, a reset link has been sent.', devToken: resetToken };
+    recordAuditEvent({
+      actorId: user.id,
+      action: 'PASSWORD_RESET_REQUESTED',
+      targetType: 'User',
+      targetId: user.id,
+    });
+
+    // Never log or return plaintext reset tokens in API responses
+    return { message: 'If that email exists, a reset link has been sent.' };
   }
 
   async resetPassword(input: import('./auth.schema.js').ResetPasswordInput) {
+    const crypto = await import('crypto');
+    const { recordAuditEvent } = await import('../../utils/audit.js');
+    const tokenHash = crypto.createHash('sha256').update(input.token).digest('hex');
+
     const user = await prisma.user.findFirst({
       where: {
-        resetPasswordToken: input.token,
+        resetPasswordToken: tokenHash,
         resetPasswordExpires: { gt: new Date() },
       },
     });
@@ -208,19 +238,28 @@ export class AuthService {
 
     const newPasswordHash = await hashPassword(input.newPassword);
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: newPasswordHash,
-        resetPasswordToken: null,
-        resetPasswordExpires: null,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash: newPasswordHash,
+          resetPasswordToken: null,
+          resetPasswordExpires: null,
+        },
+      });
+
+      // Revoke all existing refresh tokens for security
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revoked: false },
+        data: { revoked: true },
+      });
     });
 
-    // Revoke all existing refresh tokens for security
-    await prisma.refreshToken.updateMany({
-      where: { userId: user.id, revoked: false },
-      data: { revoked: true },
+    recordAuditEvent({
+      actorId: user.id,
+      action: 'PASSWORD_RESET_COMPLETED',
+      targetType: 'User',
+      targetId: user.id,
     });
 
     return { message: 'Password has been successfully reset. Please log in with your new password.' };

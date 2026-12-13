@@ -40,10 +40,37 @@ export default function WalletPage() {
     if (!isNaN(amount) && amount >= 5) {
       setIsProcessing(true);
       try {
-        await apiClient.post('/wallet/add', { amount });
-        await fetchWallet();
-        setIsAdding(false);
-        setAddAmount('');
+        const idempotencyKey = crypto.randomUUID();
+        const topup = await apiClient.post<{ razorpayOrderId: string; amount: number }>('/wallet/topup-order', {
+          amount,
+          idempotencyKey,
+        });
+
+        const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+        if (!razorpayKey || !(window as any).Razorpay) {
+          throw new Error('Razorpay checkout is not configured');
+        }
+
+        const rzp = new (window as any).Razorpay({
+          key: razorpayKey,
+          amount: Math.round(topup.amount * 100),
+          currency: 'INR',
+          name: 'Zenvy',
+          description: 'Wallet Top-up',
+          order_id: topup.razorpayOrderId,
+          handler: async (paymentRes: any) => {
+            await apiClient.post('/wallet/add', {
+              razorpay_order_id: paymentRes.razorpay_order_id,
+              razorpay_payment_id: paymentRes.razorpay_payment_id,
+              razorpay_signature: paymentRes.razorpay_signature,
+              idempotencyKey,
+            });
+            await fetchWallet();
+            setIsAdding(false);
+            setAddAmount('');
+          },
+        });
+        rzp.open();
       } catch (err) {
         console.error('Failed to add funds', err);
       } finally {

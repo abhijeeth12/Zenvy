@@ -45,7 +45,7 @@ export async function buildApp() {
   });
 
   await app.register(helmet, {
-    contentSecurityPolicy: false, // Disabled for dev; enable in prod
+    contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
   });
 
   await app.register(rateLimit, {
@@ -94,9 +94,17 @@ export async function buildApp() {
   );
 
   // ─── Auth-specific rate limit ──────────────────────
-  // Stricter rate limit on auth endpoints (applied via route-level config)
+  // Stricter rate limit on all public/sensitive auth endpoints
+  const sensitiveAuthPrefixes = [
+    '/api/v1/auth/login',
+    '/api/v1/auth/register',
+    '/api/v1/auth/forgot-password',
+    '/api/v1/auth/reset-password',
+    '/api/v1/auth/google',
+    '/api/v1/auth/refresh',
+  ];
   app.addHook('onRoute', (routeOptions) => {
-    if (routeOptions.url?.startsWith('/api/v1/auth/login') || routeOptions.url?.startsWith('/api/v1/auth/register')) {
+    if (sensitiveAuthPrefixes.some((prefix) => routeOptions.url?.startsWith(prefix))) {
       routeOptions.config = {
         ...routeOptions.config,
         rateLimit: { max: 5, timeWindow: '1 minute' },

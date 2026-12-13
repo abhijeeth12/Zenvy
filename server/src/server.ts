@@ -5,33 +5,65 @@ import { prisma } from './config/database.js';
 import { initSocketIO } from './config/socket.js';
 import { initChatGateway } from './modules/chat/chat.gateway.js';
 import { logger } from './utils/logger.js';
-import cron from 'node-cron';
+import cron, { ScheduledTask } from 'node-cron';
 import { checkBatchesAndOrders } from './scheduler.js';
+import { startWorkers, stopWorkers } from './jobs/queue.js';
+
+let appInstance: Awaited<ReturnType<typeof buildApp>> | null = null;
+let ioInstance: ReturnType<typeof initSocketIO> | null = null;
+let cronTask: ScheduledTask | null = null;
+let isShuttingDown = false;
+
+async function shutdown(signal: string) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  logger.info({ signal }, 'Graceful shutdown initiated...');
+
+  try {
+    if (cronTask) {
+      cronTask.stop();
+      cronTask = null;
+    }
+    stopWorkers();
+
+    if (ioInstance) {
+      await new Promise<void>((resolve) => ioInstance!.close(() => resolve()));
+    }
+
+    if (appInstance) {
+      await appInstance.close();
+    }
+
+    await prisma.$disconnect();
+    logger.info('Graceful shutdown complete');
+    process.exit(0);
+  } catch (err) {
+    logger.error({ err }, 'Error during graceful shutdown');
+    process.exit(1);
+  }
+}
 
 async function main() {
   try {
-    // Build Fastify app
     const app = await buildApp();
+    appInstance = app;
 
-    // Connect to database
     await prisma.$connect();
     logger.info('✅ PostgreSQL connected');
 
-    // Create HTTP server for Socket.io
     const httpServer = createServer(app.server);
-
-    // Initialize Socket.io
     const io = initSocketIO(httpServer);
+    ioInstance = io;
     initChatGateway(io);
     logger.info('✅ Socket.io initialized (In-Memory)');
 
-    // Initialize node-cron scheduler for batch lifecycle & wallet deduction
-    cron.schedule('* * * * *', async () => {
+    startWorkers();
+
+    cronTask = cron.schedule('* * * * *', async () => {
       await checkBatchesAndOrders();
     });
     logger.info('✅ Background Scheduler initialized');
 
-    // Start listening
     await app.listen({ port: env.PORT, host: env.HOST });
 
     logger.info(`
@@ -51,17 +83,7 @@ async function main() {
   }
 }
 
-// Graceful shutdown
-process.on('SIGINT', async () => {
-  logger.info('Shutting down...');
-  await prisma.$disconnect();
-  process.exit(0);
-});
-
-process.on('SIGTERM', async () => {
-  logger.info('Shutting down...');
-  await prisma.$disconnect();
-  process.exit(0);
-});
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 main();

@@ -65,7 +65,7 @@ async function main() {
   console.log('🖼️  Comprehensive image fix for all DB records...\n');
 
   // 1. Fix restaurants with broken or missing images
-  const restaurants = await prisma.restaurant.findMany();
+  const restaurants = await prisma.restaurant.findMany({ take: 500 });
   let fixedR = 0;
   for (const r of restaurants) {
     const isBroken = !r.imageUrl || r.imageUrl.startsWith('/assets/') || r.imageUrl.includes('loremflickr');
@@ -79,7 +79,7 @@ async function main() {
   console.log(`\n  Fixed ${fixedR} restaurant(s)\n`);
 
   // 2. Fix menu items with broken, missing, or null images
-  const menuItems = await prisma.menuItem.findMany();
+  const menuItems = await prisma.menuItem.findMany({ take: 500 });
   let fixedM = 0;
   for (const item of menuItems) {
     const isBroken = !item.imageUrl || item.imageUrl.startsWith('/assets/') || item.imageUrl.includes('loremflickr');

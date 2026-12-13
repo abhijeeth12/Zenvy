@@ -1,5 +1,7 @@
 import { prisma } from '../../config/database.js';
 import { scheduleBatchClosure } from '../../jobs/queue.js';
+import { logger } from '../../utils/logger.js';
+import { divideMinorUnitsEvenly, fromMinorUnits, toMinorUnits } from '../../utils/money.js';
 import type { CreateBatchInput, ListBatchesInput } from './batches.schema.js';
 
 export class BatchesService {
@@ -54,8 +56,9 @@ export class BatchesService {
       const secs = Math.max(0, Math.floor((remainingMs % 60000) / 1000));
 
       const participantCount = b._count.participants;
-      const deliveryShare = participantCount > 0 ? b.soloDeliveryFee / participantCount : b.soloDeliveryFee;
-      const savings = b.soloDeliveryFee - deliveryShare;
+      const soloFeeMinor = toMinorUnits(b.soloDeliveryFee);
+      const deliveryShareMinor = participantCount > 0 ? divideMinorUnitsEvenly(soloFeeMinor, participantCount) : soloFeeMinor;
+      const savings = fromMinorUnits(soloFeeMinor - deliveryShareMinor);
 
       return {
         id: b.id,
@@ -66,7 +69,7 @@ export class BatchesService {
         timeRemaining: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
         closesAt: b.closesAt,
         estimatedSavings: `₹${Math.round(savings)}`,
-        soloDeliveryFee: b.soloDeliveryFee,
+        soloDeliveryFee: Number(b.soloDeliveryFee),
         createdAt: b.createdAt,
       };
     });
@@ -77,7 +80,7 @@ export class BatchesService {
     };
   }
 
-  async getById(id: string) {
+  async getById(id: string, requesterId?: string) {
     const batch = await prisma.batch.findUnique({
       where: { id },
       include: {
@@ -87,7 +90,7 @@ export class BatchesService {
           },
         },
         participants: {
-          select: { id: true, alias: true, joinedAt: true },
+          select: { id: true, userId: true, alias: true, joinedAt: true },
         },
         _count: { select: { participants: true, orders: true } },
       },
@@ -97,7 +100,21 @@ export class BatchesService {
       throw { statusCode: 404, code: 'NOT_FOUND', message: 'Batch not found' };
     }
 
-    return batch;
+    if (requesterId && batch.status !== 'OPEN') {
+      const isParticipant = batch.participants.some((p) => p.userId === requesterId);
+      if (batch.creatorId !== requesterId && !isParticipant) {
+        throw { statusCode: 403, code: 'FORBIDDEN', message: 'You do not have access to this batch' };
+      }
+    }
+
+    return {
+      ...batch,
+      participants: batch.participants.map(({ id: pId, alias, joinedAt }) => ({
+        id: pId,
+        alias,
+        joinedAt,
+      })),
+    };
   }
 
   async create(userId: string, input: CreateBatchInput) {
@@ -128,86 +145,93 @@ export class BatchesService {
       },
     });
 
-    // Schedule auto-closure job (gracefully fails if Redis is unavailable)
+    // Schedule auto-closure job (gracefully falls back to cron if scheduling fails)
     try {
       await scheduleBatchClosure(batch.id, closesAt);
-    } catch {
-      // Non-critical: batch can still be manually closed
+    } catch (err) {
+      logger.warn({ err, batchId: batch.id }, 'Failed to schedule in-process batch closure; cron will handle it');
     }
 
     return batch;
   }
 
   async join(userId: string, batchId: string) {
-    const batch = await prisma.batch.findUnique({
-      where: { id: batchId },
-      include: { _count: { select: { participants: true } } },
+    await prisma.$transaction(async (tx) => {
+      // Lock the batch row to prevent concurrent over-capacity joins
+      const rows = await tx.$queryRaw<Array<{ id: string; status: string; closes_at: Date; max_participants: number }>>`
+        SELECT id, status, closes_at, max_participants FROM batches WHERE id = ${batchId} FOR UPDATE
+      `;
+      const batch = rows[0];
+
+      if (!batch) {
+        throw { statusCode: 404, code: 'NOT_FOUND', message: 'Batch not found' };
+      }
+
+      if (batch.status !== 'OPEN') {
+        throw { statusCode: 400, code: 'BATCH_CLOSED', message: 'This batch is no longer accepting participants' };
+      }
+
+      if (batch.closes_at < new Date()) {
+        throw { statusCode: 400, code: 'BATCH_EXPIRED', message: 'This batch has expired' };
+      }
+
+      const existing = await tx.batchParticipant.findUnique({
+        where: { userId_batchId: { userId, batchId } },
+      });
+
+      if (existing) {
+        throw { statusCode: 409, code: 'ALREADY_JOINED', message: 'You have already joined this batch' };
+      }
+
+      const participantCount = await tx.batchParticipant.count({ where: { batchId } });
+      if (participantCount >= batch.max_participants) {
+        throw { statusCode: 400, code: 'BATCH_FULL', message: 'This batch is full' };
+      }
+
+      const alias = `Anon_${Math.floor(Math.random() * 100)}`;
+
+      await tx.batchParticipant.create({
+        data: { userId, batchId, alias },
+      });
     });
 
-    if (!batch) {
-      throw { statusCode: 404, code: 'NOT_FOUND', message: 'Batch not found' };
-    }
-
-    if (batch.status !== 'OPEN') {
-      throw { statusCode: 400, code: 'BATCH_CLOSED', message: 'This batch is no longer accepting participants' };
-    }
-
-    if (batch.closesAt < new Date()) {
-      throw { statusCode: 400, code: 'BATCH_EXPIRED', message: 'This batch has expired' };
-    }
-
-    if (batch._count.participants >= batch.maxParticipants) {
-      throw { statusCode: 400, code: 'BATCH_FULL', message: 'This batch is full' };
-    }
-
-    const existing = await prisma.batchParticipant.findUnique({
-      where: { userId_batchId: { userId, batchId } },
-    });
-
-    if (existing) {
-      throw { statusCode: 409, code: 'ALREADY_JOINED', message: 'You have already joined this batch' };
-    }
-
-    const alias = `Anon_${Math.floor(Math.random() * 100)}`;
-
-    await prisma.batchParticipant.create({
-      data: { userId, batchId, alias },
-    });
-
-    const updated = await this.getById(batchId);
-    return updated;
+    return this.getById(batchId, userId);
   }
 
   async leave(userId: string, batchId: string) {
-    const participant = await prisma.batchParticipant.findUnique({
-      where: { userId_batchId: { userId, batchId } },
-      include: { batch: true },
-    });
+    await prisma.$transaction(async (tx) => {
+      const participant = await tx.batchParticipant.findUnique({
+        where: { userId_batchId: { userId, batchId } },
+        include: { batch: true },
+      });
 
-    if (!participant) {
-      throw { statusCode: 404, code: 'NOT_PARTICIPANT', message: 'You are not a participant of this batch' };
-    }
+      if (!participant) {
+        throw { statusCode: 404, code: 'NOT_PARTICIPANT', message: 'You are not a participant of this batch' };
+      }
 
-    if (participant.batch.lockAt < new Date()) {
-      throw { statusCode: 400, code: 'BATCH_LOCKED', message: 'Cannot leave batch after lock time (<=5 mins remaining)' };
-    }
+      if (participant.batch.lockAt < new Date()) {
+        throw { statusCode: 400, code: 'BATCH_LOCKED', message: 'Cannot leave batch after lock time (<=5 mins remaining)' };
+      }
 
-    // Cancel any pending orders
-    await prisma.order.updateMany({
-      where: { userId, batchId, status: 'PENDING' },
-      data: { status: 'CANCELLED' },
-    });
+      // Cancel any pending orders atomically with leaving
+      await tx.order.updateMany({
+        where: { userId, batchId, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
 
-    await prisma.batchParticipant.delete({
-      where: { userId_batchId: { userId, batchId } },
+      await tx.batchParticipant.delete({
+        where: { userId_batchId: { userId, batchId } },
+      });
     });
 
     return { message: 'Left batch successfully' };
   }
 
-  async getMyBatches(userId: string) {
+  async getMyBatches(userId: string, limit = 50) {
+    const safeLimit = Math.min(Math.max(1, limit), 100);
     const participations = await prisma.batchParticipant.findMany({
       where: { userId },
+      take: safeLimit,
       include: {
         batch: {
           include: {

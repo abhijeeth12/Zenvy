@@ -6,7 +6,7 @@ export function errorHandler(
   request: FastifyRequest,
   reply: FastifyReply
 ) {
-  logger.error({ err: error, url: request.url, method: request.method }, 'Unhandled error');
+  logger.error({ err: error, requestId: request.id, url: request.url, method: request.method }, 'Unhandled error');
 
   // Fastify validation errors
   if (error.validation) {
@@ -16,6 +16,7 @@ export function errorHandler(
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
         details: error.validation,
+        requestId: request.id,
       },
     });
   }
@@ -27,6 +28,7 @@ export function errorHandler(
       error: {
         code: 'RATE_LIMIT_EXCEEDED',
         message: 'Too many requests. Please try again later.',
+        requestId: request.id,
       },
     });
   }
@@ -41,6 +43,7 @@ export function errorHandler(
         process.env.NODE_ENV === 'production'
           ? 'An unexpected error occurred'
           : error.message,
+      requestId: request.id,
     },
   });
 }
