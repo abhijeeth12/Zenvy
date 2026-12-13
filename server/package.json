@@ -31,7 +31,7 @@
     "fastify": "^4.28.1",
     "google-auth-library": "^10.6.2",
     "jsonwebtoken": "^9.0.2",
-    "node-cron": "^4.2.1",
+    "node-cron": "^4.6.0",
     "pino": "^9.4.0",
     "pino-pretty": "^11.2.2",
     "razorpay": "^2.9.6",
@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "@types/node-cron": "^3.0.11",
+    "@types/node-cron": "^4.6.0",
     "prisma": "^5.22.0",
     "tsx": "^4.19.0",
     "typescript": "^5.5.0",
