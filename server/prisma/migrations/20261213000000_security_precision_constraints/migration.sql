@@ -1,3 +1,10 @@
+-- Ensure PaymentMethod includes RAZORPAY and PaymentStatus includes REFUNDED
+ALTER TYPE "PaymentMethod" ADD VALUE IF NOT EXISTS 'RAZORPAY';
+ALTER TYPE "PaymentStatus" ADD VALUE IF NOT EXISTS 'REFUNDED';
+
+-- Ensure payment_reference column exists on orders (if DB was created from initial migration)
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "payment_reference" TEXT;
+
 -- Alter monetary columns from DOUBLE PRECISION to DECIMAL(12,2)
 ALTER TABLE "users" ALTER COLUMN "wallet_balance" TYPE DECIMAL(12,2);
 ALTER TABLE "wallet_transactions"
@@ -19,13 +26,19 @@ ALTER TABLE "orders"
 
 ALTER TABLE "order_items" ALTER COLUMN "unit_price" TYPE DECIMAL(12,2);
 
--- Add REFUNDED to PaymentStatus enum
-ALTER TYPE "PaymentStatus" ADD VALUE IF NOT EXISTS 'REFUNDED';
-
--- Add database invariants (CHECK constraints)
-ALTER TABLE "users" ADD CONSTRAINT "users_wallet_balance_non_negative" CHECK ("wallet_balance" >= 0);
-ALTER TABLE "order_items" ADD CONSTRAINT "order_items_quantity_positive" CHECK ("quantity" > 0);
-ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_quantity_positive" CHECK ("quantity" > 0);
+-- Add database invariants (CHECK constraints) idempotently
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_wallet_balance_non_negative') THEN
+    ALTER TABLE "users" ADD CONSTRAINT "users_wallet_balance_non_negative" CHECK ("wallet_balance" >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'order_items_quantity_positive') THEN
+    ALTER TABLE "order_items" ADD CONSTRAINT "order_items_quantity_positive" CHECK ("quantity" > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cart_items_quantity_positive') THEN
+    ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_quantity_positive" CHECK ("quantity" > 0);
+  END IF;
+END $$;
 
 -- Unique constraints & foreign key indexes
 CREATE UNIQUE INDEX IF NOT EXISTS "wallet_transactions_idempotency_key_key" ON "wallet_transactions"("idempotency_key");
