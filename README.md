@@ -1,11 +1,24 @@
 # Zenvy
 
-Zenvy is a collaborative group food-ordering platform where users create or join restaurant batches to split delivery fees and unlock batch pricing.
+> **Live Deployment:** [https://zenvy-xi.vercel.app/](https://zenvy-xi.vercel.app/)
 
-## Architecture
+Zenvy is a collaborative group food-ordering platform where users create or join time-windowed restaurant batches to split delivery fees cleanly and track shared orders in real time.
 
-- **Frontend**: React 18, TypeScript, Vite, React Router (`src/`)
-- **Backend**: Fastify, TypeScript, Prisma ORM, PostgreSQL, Socket.IO, Razorpay (`server/`)
+## Architecture & Engineering Highlights
+
+- **Frontend (`src/`):** React 18, TypeScript, Vite 5, React Router, GSAP, Lenis.
+- **Backend (`server/`):** Fastify 4, TypeScript, Prisma ORM 5 (`15` relational models in PostgreSQL), Zod validation, Socket.IO real-time room updates, and `node-cron` scheduled batch closing.
+- **Transactional Integrity & Payments:**
+  - Atomic `prisma.$transaction` wallet balance debits with `balance >= total` concurrency guards.
+  - Exact integer minor-unit (`paise`/`cents`) delivery fee splitting (`divideMinorUnitsEvenly`) to avoid floating-point drift.
+  - Razorpay integration with idempotent webhook processing logged in a `WebhookEvent` deduplication table.
+- **Authentication:** Stateless JWT access tokens, persisted refresh-token rotation (`RefreshToken` table), bcrypt password hashing, and Google OAuth (`google-auth-library`).
+- **Automated Verification (`server/tests/`):** Vitest suites covering authentication security (`auth-security.test.ts`), order/wallet transactional invariants (`orders-wallet.test.ts`), and Razorpay webhook idempotency (`payments-webhooks.test.ts`).
+
+## Database Schema Overview
+
+`15` Prisma PostgreSQL models across `server/prisma/schema.prisma`:
+`User`, `RefreshToken`, `WalletTransaction`, `Restaurant`, `MenuItem`, `Batch`, `BatchParticipant`, `Order`, `OrderItem`, `ChatMessage`, `Notification`, `UserAddress`, `Cart`, `CartItem`, `WebhookEvent`.
 
 ## Prerequisites
 
@@ -16,6 +29,8 @@ Zenvy is a collaborative group food-ordering platform where users create or join
 
 1. **Install dependencies**:
    ```bash
+   git clone https://github.com/abhijeeth12/Zenvy.git
+   cd Zenvy
    npm ci
    cd server && npm ci
    ```
